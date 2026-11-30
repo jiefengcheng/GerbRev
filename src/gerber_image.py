@@ -195,7 +195,7 @@ def read_image(path):
         if p.block_frame is not None or p.current_region is not None:raise Unsupported('unclosed block/region')
         if len(g.objects)>200000:raise Unsupported('object resource bound')
         if p.inventory['MO']!=1 or p.inventory['FS']!=1:raise Unsupported('exactly one explicit unit/format required')
-        if p.file_settings.number_format not in ((2,6),(4,6)):raise Unsupported('coordinate format outside declared profile')
+        if p.file_settings.number_format not in ((2,6),(3,5),(4,6)):raise Unsupported('coordinate format outside declared profile')
         if p.file_settings.unit!=MM or not re.search(r'%MOMM\*%',text):raise Unsupported('required millimeter units absent')
         if p.file_settings.notation!='absolute':raise Unsupported('nonabsolute coordinates')
         shape=compose(g.objects)

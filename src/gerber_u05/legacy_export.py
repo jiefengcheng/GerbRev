@@ -16,6 +16,7 @@ from src.native_boundary_metric import distance as boundary_distance
 from src.u05_board.export import export_region,actual_spindle_check
 from .export_absorption import compact_supported_region as supported_region
 from .native_spindle_operand import operand as native_spindle_operand
+from . import output_format
 from .exporter import treated_attachment_outcome
 from .native_assembly import assemble as assemble_native_material,weld as weld_native_material,canonical_parent
 from .contours import contours as serializable_contours
@@ -27,28 +28,12 @@ from src.u05_board.attachment_export import obligation_check
 ORDER=['t01','t03','t04','t02','t05']
 
 def canonical_base(raw):
-    text,_,oracle=p.source_profile.normalize(raw);out=[];fields=0
-    if oracle.get('source_format')=='MM_L33_ABSOLUTE':return p.source_profile.expand_l33(text,oracle)
-    if oracle.get('source_format')=='MM_L46_ABSOLUTE':
-        if text.count('M02*')!=1:raise ValueError('CANONICAL_SOURCE_EOF_CHANGED')
-        return text[:text.index('M02*')],dict(source_coordinate_fields=oracle['coordinate_fields'],source_grid_mm=.000001,output_grid_mm=.000001,exact_integer_conversion=True)
-    for token in p.source_profile.TOKEN.finditer(text):
-        command=token[0]
-        if command.strip()=='%FSTAX35Y35*%':command=command.replace('FSTAX35Y35','FSLAX46Y46')
-        elif not command.strip().startswith(('%','G04')):
-            def replace(m):
-                nonlocal fields
-                fields+=1;value=p.source_profile.decode_coordinate(m[2])*10
-                return m[1]+('-'if value<0 else'')+str(abs(value)).zfill(10)
-            command=p.source_profile.FIELD.sub(replace,command)
-        out.append(command)
-    result=''.join(out)
-    if fields!=oracle['coordinate_fields']or result.count('M02*')!=1:raise ValueError('CANONICAL_SOURCE_COORDINATE_INVENTORY_CHANGED')
-    return result[:result.index('M02*')],dict(source_coordinate_fields=fields,source_grid_mm=.00001,output_grid_mm=.000001,exact_integer_conversion=True)
+    text,_,oracle=p.source_profile.normalize(raw)
+    return output_format.generated_prefix(text,oracle)
 
 def parse(raw):
     g=GerberFile();parser=CompletionParser(g);parser.parse(raw.decode('ascii'),filename='generated:'+p.digest(raw))
-    if not parser.eof_found or parser.current_region is not None or parser.block_frame is not None or parser.file_settings.unit!=MM or parser.file_settings.number_format!=(4,6)or parser.file_settings.notation!='absolute'or parser.inventory['MO']!=1 or parser.inventory['FS']!=1:raise ValueError('GENERATED_GERBER_FORMAT_OR_COMPLETENESS_FAILED')
+    output_format.require_generated(parser,raw)
     return g
 
 def connected_native_envelope(shape,nearest_parts):
@@ -156,13 +141,13 @@ def append_regions(shape,stage,sid,records,blocks,store,*,owner=None,normalizati
         for part_index,(face,points)in enumerate(serialized):
             points=points+[points[0]]
             # Kernel y-down -> original Gerber y-up. Every word is explicit, 1 nm.
-            xy=[(round(x*1e6),round(-y*1e6))for x,y in points]
-            if any(a==b for a,b in zip(xy,xy[1:])):raise ValueError('EXPORT_ZERO_LENGTH_GRID_EDGE')
+            encoded,residual_nm=output_format.contour_integers([(x,-y)for x,y in points])
+            if any(a==b for a,b in zip(encoded,encoded[1:])):raise ValueError('EXPORT_ZERO_LENGTH_GRID_EDGE')
             block=['G04 qualified '+stage+' '+str(len(records))+'*','%LPD*%','G01*','G75*','D10*','G36*']
-            block+=['X'+str(x)+'Y'+str(y)+('D02*'if i==0 else'D01*')for i,(x,y)in enumerate(xy)];block+=['G37*']
+            block+=['X'+str(x)+'Y'+str(y)+('D02*'if i==0 else'D01*')for i,(x,y)in enumerate(encoded)];block+=['G37*']
             reference,face_proof=export_reference(face)
             component_proof=dict(proof or {},**(face_proof or {}),partition_parent_reference_proof=dict(proof or {},export_reference_sha256=p.digest(p.to_wkb(q))),serialization_partition=partition_proof,serialization_part=part_index)
-            blocks.append('\n'.join(block)+'\n');records.append(dict(stage=stage,source_id=sid,geometry_ref=p.geomref(store,face),reference_ref=p.geomref(store,reference),raw_qualified_ref=raw_ref,normalization=normalization,component_reference_proof=component_proof))
+            blocks.append('\n'.join(block)+'\n');records.append(dict(stage=stage,source_id=sid,geometry_ref=p.geomref(store,face),reference_ref=p.geomref(store,reference),raw_qualified_ref=raw_ref,normalization=normalization,component_reference_proof=component_proof,output_coordinate_residual_nm=residual_nm))
     return parents
 
 def preserve_point_contacts(owner,pieces,sid,records,blocks,store,*,pregrid=None):

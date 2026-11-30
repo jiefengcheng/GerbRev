@@ -12,6 +12,8 @@ The tested setup uses Python 3.14.5 on Apple Silicon macOS with the pinned wheel
 
 A Windows command draft is in [docs/WINDOWS_DRAFT.md](docs/WINDOWS_DRAFT.md). It is **NOT_READY_FOR_WINDOWS_TRIAL**. Native Windows execution is **NOT_RUN**.
 
+Newly generated Gerber files contain one `%FSLAX35Y35*%` before coordinate commands, with explicit `%MOMM*%`. X, Y, I and J are encoded on a 0.00001 mm grid. See [docs/OUTPUT_FORMAT.md](docs/OUTPUT_FORMAT.md). This export change does not change the Windows draft status.
+
 ```sh
 git clone https://github.com/jiefengcheng/GerbRev.git
 cd GerbRev

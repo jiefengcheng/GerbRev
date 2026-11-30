@@ -171,25 +171,9 @@ def normalize_leading(raw, *, coarse=False):
   arc_semantics='Original declared source grid bounds retained source arcs only' if coarse else 'Existing explicit legacy-source arc recognition bound retained; independent of clearance and file quantization')
 
 def expand_l33(text, oracle):
- """Encode exact original integer coordinates on the finer output grid."""
- count=0
- def convert(match):
-  nonlocal count
-  count+=1
-  return match[1]+str(decode_l46(match[2])*1000)
- output=[]
- for match in TOKEN.finditer(text):
-  command=match[0]
-  if command.strip()=='%FSLAX33Y33*%':
-   command=command.replace('FSLAX33Y33','FSLAX46Y46')
-  elif not command.strip().startswith(('%','G04')):
-   command=FIELD.sub(convert,command)
-  output.append(command)
- result=''.join(output)
- if count!=oracle['coordinate_fields'] or result.count('M02*')!=1:
-  raise ValueError('CANONICAL_L33_SOURCE_COORDINATE_INVENTORY_CHANGED')
- return result[:result.index('M02*')],dict(source_coordinate_fields=count,source_grid_mm=.001,
-                                          output_grid_mm=.000001,exact_integer_conversion=True)
+ """Re-encode exact 3.3 integer coordinates on the shared 3.5 output grid."""
+ from .output_format import generated_prefix
+ return generated_prefix(text, oracle)
 
 _normalize_t35=normalize
 def normalize(raw):
