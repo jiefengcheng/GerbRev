@@ -12,7 +12,16 @@ The tested setup uses Python 3.14.5 on Apple Silicon macOS with the pinned wheel
 
 A Windows command draft is in [docs/WINDOWS_DRAFT.md](docs/WINDOWS_DRAFT.md). It is **NOT_READY_FOR_WINDOWS_TRIAL**. Native Windows execution is **NOT_RUN**.
 
-Newly generated Gerber files contain one `%FSLAX35Y35*%` before coordinate commands, with explicit `%MOMM*%`. X, Y, I and J are encoded on a 0.00001 mm grid. See [docs/OUTPUT_FORMAT.md](docs/OUTPUT_FORMAT.md). This export change does not change the Windows draft status.
+## Generated files
+
+Every Gerber this CLI writes contains one format record before any coordinate command:
+
+```
+%FSLAX35Y35*%
+%MOMM*%
+```
+
+That is leading-zero suppression, absolute notation, and 3 integer digits plus 5 fractional digits. X, Y, I and J are re-encoded on a 0.00001 mm grid. Decimal aperture and macro dimensions stay decimals. Accepted inputs may still be trailing 3.5, leading 4.6, or leading 3.3; those inputs are re-encoded rather than copied through with a new header. A coordinate outside ±999.99999 mm, or one that would move by more than the existing 0.000002 mm contour tolerance, is rejected. See [docs/OUTPUT_FORMAT.md](docs/OUTPUT_FORMAT.md). This does not change the Windows draft status.
 
 ```sh
 git clone https://github.com/jiefengcheng/GerbRev.git
@@ -51,7 +60,7 @@ Copy `tests/synthetic_top.gbr` to a fresh input directory beside a separate work
 .venv/bin/python -B tests/check_smoke.py /absolute/smoke-work/run.log
 ```
 
-The checker expects all 47 operations to pass, the exported synthetic Gerber to match the upstream byte digest, and the final PNG to match its receipt and the declared 4× dimensions. The fixture was generated for route qualification.
+The checker expects all 47 operations to pass, the exported synthetic Gerber to match digest `04c05bb1a8d3e54282175556c97501f04dd65e839331be676e24bc29e14070cb`, and the final PNG to match its receipt and the declared 4× dimensions. That digest is the export recorded before `%FSLAX35Y35*%` output. It was not regenerated, so this smoke command is not a current check of the 3.5 file. The fixture was generated for route qualification.
 
 ## Synthetic trial cases
 
@@ -72,7 +81,7 @@ Allow **about 2 minutes 32 seconds** for the nine trials based on a measured seq
 | `rectangle_terminal.gbr` | T02 growth of a short square-aperture draw assigned to T02 in the catalogue | Both |
 | `ordered_polarity.gbr` | Clear gap and later dark copper island survive final export and reparse | Both |
 | `no_round_pads.gbr` | Expected T01 halt with `NO_SOURCE_LANDS` | No files |
-| `leading_arc_no_rectangles.gbr` | Standard leading-zero 4.6 input, a retained native arc and verified empty T02 inventory | Both |
+| `leading_arc_no_rectangles.gbr` | Leading-zero 4.6 input, a retained native arc and an empty T02 inventory. The generated file is `%FSLAX35Y35*%` | Both |
 | `tight_parallel_keep.gbr` | Both 41 µm-gap traces stay at their original widths through both T04 passes | Both |
 | `missing_eof.gbr` | Expected source-assembly rejection of truncated Gerber | No files |
 | `clear_clipped_trace.gbr` | Expected source-assembly halt with `CLEAR_CLIPPED_TRACE_NEEDS_SEPARATE_FAMILY` | No files |
@@ -85,7 +94,7 @@ PYTHONPATH="$PWD" .venv/bin/python -B tests/run_trials.py "$trial_workspace" \
   --case leading_arc_no_rectangles --case missing_eof --report
 ```
 
-Each delivery passes all 47 operations and writes `top.art.gbr` and `final_render.png` in its own `input_U05_040mm_*` directory. An expected halt counts as a passed trial when its stage and diagnostic match. Every case has a five-minute deadline and keeps its logs.
+Each delivery passes all 47 operations and writes `top.art.gbr` (`%FSLAX35Y35*%`, `%MOMM*%`) and `final_render.png` in its own `input_U05_040mm_*` directory. An expected halt counts as a passed trial when its stage and diagnostic match. Every case has a five-minute deadline and keeps its logs.
 
 The runner continues through the selected cases and returns a nonzero exit code if any expectation fails. It writes `SUITE.json` with the actual outcome, phase, timing and log paths for each case. `--report` also writes a sibling HTML report and prints its path.
 
