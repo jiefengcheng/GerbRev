@@ -5,7 +5,6 @@ No user paths are resolved by an artifact reference. This is a local integrity
 boundary, not protection against an attacker able to rewrite the whole checkout.
 """
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -23,6 +22,10 @@ def digest(blob):return hashlib.sha256(blob).hexdigest()
 
 def process_identity(pid=None):
  pid=os.getpid() if pid is None else pid
+ import shutil
+ if shutil.which('ps') is None:
+  from src.platform_binding import process_identity_without_ps
+  return process_identity_without_ps(pid)
  try:
   value=subprocess.run(['ps','-p',str(pid),'-o','lstart='],capture_output=True,text=True,check=False).stdout.strip()
  except OSError:return None
@@ -55,7 +58,8 @@ class ArtifactStore:
   from .journal import ACTIVE
   journal=ACTIVE.get()
   if journal is not None:journal.charge(kind,blob)
-  h=digest(blob);artifact_id=kind+':'+h;p=self.root/'artifacts'/artifact_id
+  from src.platform_binding import physical_artifact_name
+  h=digest(blob);artifact_id=kind+':'+h;p=self.root/'artifacts'/physical_artifact_name(artifact_id)
   with self._lock('artifact-'+h):
    if p.is_symlink():raise StageABIError('UNSAFE_STORE','symlink artifact')
    if p.exists():
@@ -86,7 +90,8 @@ class ArtifactStore:
    root=self.root;prepared_root,prefix=getattr(self,'_artifact_path',(None,None))
    if root is not prepared_root:
     prefix=str(root/'artifacts')+os.sep;self._artifact_path=(root,prefix)
-   fd=os.open(prefix+aid,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+   from src.platform_binding import physical_artifact_name, regular_file_flags
+   fd=os.open(prefix+physical_artifact_name(aid),regular_file_flags())
    with os.fdopen(fd,'rb') as stream:
     if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):raise StageABIError('ARTIFACT_MISSING_OR_UNSAFE',aid)
     data=stream.read()
@@ -102,9 +107,10 @@ class ArtifactStore:
   p=self.root/'locks'/identity
   if p.is_symlink():raise StageABIError('UNSAFE_STORE','symlink lock')
   with p.open('a+b') as lock:
-   fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+   from src.platform_binding import exclusive_lock, release_lock
+   exclusive_lock(lock)
    try:yield
-   finally:fcntl.flock(lock.fileno(),fcntl.LOCK_UN)
+   finally:release_lock(lock)
  def _job_id(self, key):return digest(canonical(key))
  def begin(self, key, binding):
   identity=self._job_id(key);bound=digest(canonical(binding));binding_ref=self.put_json('execution-binding',binding);p=self.root/'jobs'/identity

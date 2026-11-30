@@ -10,6 +10,8 @@ Standalone CLI for the source-only Gerber U05 route. It processes one explicitly
 
 The tested setup uses Python 3.14.5 on Apple Silicon macOS with the pinned wheels in `requirements.lock`. The geometry runtime checks Shapely and GEOS 3.13.1. Use a writable workspace with at least 5 GiB free.
 
+A Windows command draft is in [docs/WINDOWS_DRAFT.md](docs/WINDOWS_DRAFT.md). It is **NOT_READY_FOR_WINDOWS_TRIAL**. Native Windows execution is **NOT_RUN**.
+
 ```sh
 git clone https://github.com/jiefengcheng/GerbRev.git
 cd GerbRev
